@@ -1,0 +1,120 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# 🎄 Scaffolds a new Advent of Code day from the dayXX templates.
+#
+#   bin/new_day        # asks for the day (suggests the next one)
+#   bin/new_day 4      # skips the question
+
+require "pathname"
+
+module NewDay
+  ROOT        = Pathname(__dir__).parent
+  PLACEHOLDER = "XX"
+  DAYS        = 1..25
+
+  TEMPLATES = {
+    ROOT / "src/dayXX.rb"       => ->(day) { ROOT / "src/day#{day}.rb" },
+    ROOT / "test/dayXX_test.rb" => ->(day) { ROOT / "test/day#{day}_test.rb" }
+  }.freeze
+
+  GREETINGS = [
+    "The Elves have lost the coordinates to the North Pole again...",
+    "Santa's sleigh needs a firmware update and only you can write it!",
+    "A reindeer tripped over a cable in the server room. Help!",
+    "The Historians are pacing nervously in front of the toy factory.",
+    "Somewhere, an Elf is shouting at a printer. Sounds like a puzzle."
+  ].freeze
+
+  FAREWELLS = [
+    "Go collect those ⭐⭐ — the Elves are counting on you!",
+    "May your off-by-one errors be few and your cocoa be hot. ☕",
+    "Now go forth and save Christmas. Again. 🎅",
+    "The reindeer are harnessed. The sleigh awaits. 🦌",
+    "Remember: the example passes, but does the real input? 🎁"
+  ].freeze
+
+  module_function
+
+  def run(argv)
+    banner
+    day = format("%02d", argv.first ? parse(argv.first) : ask)
+
+    created = TEMPLATES.filter_map { |template, target| render(template, target.(day), day) }
+    touch_input(day)
+
+    puts
+    if created.empty?
+      puts "🦌 Day #{day} already exists — the Elves refuse to wrap the same present twice!"
+    else
+      puts "🎁 Wrapped and placed under the tree:"
+      created.each { |path| puts "   🎀 #{path.relative_path_from(ROOT)}" }
+    end
+    puts
+    puts "   ▶  ruby src/day#{day}.rb"
+    puts "   🧪 ruby test/day#{day}_test.rb"
+    puts
+    puts "✨ #{FAREWELLS.sample}"
+  rescue ArgumentError => e
+    abort "❄️  #{e.message}"
+  rescue Interrupt
+    abort "\n🌙 The Elves will wait. Come back soon!"
+  end
+
+  def banner
+    puts <<~BANNER
+
+             *
+            /.\\        🎄 Advent of Code 2026 — Day Generator 🎄
+           /..'\\
+           /'.'\\       #{GREETINGS.sample}
+          /.''.'\\
+          /.'.'.\\
+         /'.''.'.\\
+         ^^^[_]^^^
+
+    BANNER
+  end
+
+  def ask
+    suggestion = next_day
+    print "🎅 Which day shall we unwrap? [#{suggestion}] "
+    answer = $stdin.gets&.strip
+    raise Interrupt if answer.nil?
+
+    answer.empty? ? suggestion : parse(answer)
+  end
+
+  def next_day
+    solved = Pathname.glob(ROOT / "src/day[0-9][0-9].rb").map { |f| f.basename.to_s[/\d+/].to_i }
+    [solved.max.to_i + 1, DAYS.last].min
+  end
+
+  def parse(value)
+    day = Integer(value, 10, exception: false)
+    return day if DAYS.cover?(day)
+
+    raise ArgumentError, "“#{value}” isn't on the Advent calendar! Pick a day between #{DAYS.first} and #{DAYS.last}."
+  end
+
+  def render(template, target, day)
+    if target.exist?
+      puts "⏭️  #{target.relative_path_from(ROOT)} is already under the tree — leaving it untouched."
+      return
+    end
+
+    target.write(template.read.gsub(PLACEHOLDER, day))
+    target
+  end
+
+  def touch_input(day)
+    input = ROOT / "input/day#{day}.txt"
+    return if input.exist?
+
+    input.dirname.mkpath
+    input.write("")
+    puts "📜 Created empty #{input.relative_path_from(ROOT)} — paste your puzzle input from the North Pole here!"
+  end
+end
+
+NewDay.run(ARGV) if __FILE__ == $PROGRAM_NAME
